@@ -1,0 +1,168 @@
+using System.IO;
+using System.Windows;
+using Forms = System.Windows.Forms;
+
+namespace Zagrava;
+
+static class Program
+{
+    [STAThread]
+    static int Main(string[] args)
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Write("Збій: " + e.ExceptionObject);
+        if (args.Contains("--selftest")) return SelfTest.Run();
+
+        // другий запуск лише показує вікно першого
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Zagrava-show", out bool first);
+        if (!first) { show.Set(); return 0; }
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.Dark };
+        Config cfg;
+        try { cfg = Config.Load(); }
+        catch (Exception e)
+        {
+            MessageBox.Show(L.T("Не вдалося прочитати налаштування: ", "Could not read the settings: ") + Config.FilePath + "\n\n" + e.Message, "Zagrava");
+            return 1;
+        }
+        L.Set(cfg.Language);
+
+        using var shell = new Shell(app, cfg);
+        ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.BeginInvoke(shell.ShowWindow), null, -1, false);
+        if (!args.Contains("--tray") || cfg.Port == "") shell.ShowWindow();
+        app.Run();
+        return 0;
+    }
+}
+
+/// Тримає разом налаштування, рушій, іконку в треї та вікно.
+sealed class Shell : IDisposable
+{
+    readonly Application _app;
+    readonly Forms.NotifyIcon _tray;
+    readonly System.Windows.Threading.DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    MainWindow? _window;
+
+    public Config Config { get; }
+    public Engine Engine { get; }
+
+    public Shell(Application app, Config config)
+    {
+        _app = app;
+        Config = config;
+        Engine = new Engine(config.Snapshot());
+        Engine.Start();
+
+        _save.Tick += (_, _) => Save();
+        _tray = new Forms.NotifyIcon
+        {
+            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
+            Text = "Zagrava",
+            ContextMenuStrip = BuildMenu(),
+            Visible = true,
+        };
+        _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
+        app.SessionEnding += (_, _) => Dispose(); // гасимо стрічку при вимкненні ПК
+    }
+
+    Forms.ContextMenuStrip BuildMenu()
+    {
+        var menu = new Forms.ContextMenuStrip();
+        menu.Items.Add(L.T("Налаштування", "Settings"), null, (_, _) => ShowWindow());
+        var on = new Forms.ToolStripMenuItem(L.T("Підсвітка увімкнена", "Lights on"), null, (_, _) => { Config.Enabled = !Config.Enabled; Changed(); });
+        menu.Items.Add(on);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        var modes = ModeItem.All().Select(m => new Forms.ToolStripMenuItem(m.Name, null, (_, _) => { Config.Mode = m.Mode; Changed(); }) { Tag = m.Mode }).ToArray();
+        menu.Items.AddRange(modes);
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(L.T("Вихід", "Exit"), null, (_, _) => _app.Shutdown());
+        menu.Opening += (_, _) =>
+        {
+            on.Checked = Config.Enabled;
+            foreach (var m in modes) m.Checked = (LightMode)m.Tag! == Config.Mode;
+        };
+        return menu;
+
+        void Changed() { Config.Refresh(); Apply(); }
+    }
+
+    /// Віддати поточні налаштування рушію одразу, на диск — коли зміни вщухнуть.
+    public void Apply()
+    {
+        Engine.Config = Config.Snapshot();
+        _save.Stop(); _save.Start();
+    }
+
+    void Save()
+    {
+        _save.Stop();
+        try { Config.Save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Write("Налаштування не збережено: " + e.Message);
+            MessageBox.Show(L.T("Не вдалося зберегти налаштування. Перенеси Zagrava.exe у теку, куди можна писати, наприклад у Документи.",
+                                "Could not save the settings. Move Zagrava.exe to a folder you can write to, such as Documents.") + "\n\n" + e.Message, "Zagrava");
+        }
+    }
+
+    public void ShowWindow()
+    {
+        if (_window == null)
+        {
+            _window = new MainWindow(this);
+            _window.Closed += (_, _) => { _window = null; Engine.Test = false; };
+        }
+        _window.Show();
+        if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
+        _window.Activate();
+    }
+
+    public void SetLanguage()
+    {
+        L.Set(Config.Language);
+        var old = _tray.ContextMenuStrip;
+        _tray.ContextMenuStrip = BuildMenu();
+        old?.Dispose();
+        int page = _window?.Page ?? 0;
+        _window?.Close();
+        ShowWindow();
+        _window!.Page = page;
+    }
+
+    public void Dispose()
+    {
+        if (_save.IsEnabled) Save();
+        _tray.Visible = false;
+        _tray.Dispose();
+        Engine.Stop();
+    }
+}
+
+sealed record ModeItem(LightMode Mode, string Name, string Hint)
+{
+    public override string ToString() => Name; // цю назву читає екранний диктор
+
+    public static ModeItem[] All() =>
+    [
+        new(LightMode.Screen, L.T("Екран", "Screen"), L.T("Повторює краї фільму чи гри", "Follows the edges of a film or game")),
+        new(LightMode.Static, L.T("Колір", "Color"), L.T("Рівне світло одного кольору", "Steady light in one color")),
+        new(LightMode.Breathing, L.T("Дихання", "Breathing"), L.T("Колір плавно яскравішає і тьмяніє", "Your color slowly swells and fades")),
+        new(LightMode.Rainbow, L.T("Веселка", "Rainbow"), L.T("Кольори біжать по стрічці", "Colors travel along the strip")),
+    ];
+}
+
+/// Автозапуск через стандартний ключ Run поточного користувача.
+static class Autostart
+{
+    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static string Command => $"\"{Environment.ProcessPath}\" --tray";
+
+    public static bool Enabled
+    {
+        get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue("Zagrava") as string == Command; }
+        set
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key);
+            if (value) k.SetValue("Zagrava", Command); else k.DeleteValue("Zagrava", false);
+        }
+    }
+}

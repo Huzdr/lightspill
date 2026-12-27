@@ -1,0 +1,276 @@
+<Window x:Class="Zagrava.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:Zagrava"
+        x:ClassModifier="internal"
+        Title="Zagrava" Width="1000" Height="780" MinWidth="860" MinHeight="620"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        Background="#141416" Foreground="#F3F3F4" FontSize="14">
+  <Window.Resources>
+    <!-- свій акцент замість системного, який буває сірим і непомітним -->
+    <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#FFB23E"/>
+    <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#F0A63A"/>
+    <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#D99534"/>
+    <SolidColorBrush x:Key="SliderTrackValueFill" Color="#FFB23E"/>
+    <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#FFB23E"/>
+    <SolidColorBrush x:Key="SliderThumbBackground" Color="#FFB23E"/>
+    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#FFC266"/>
+    <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#E09A30"/>
+    <SolidColorBrush x:Key="Dim" Color="#A3A3AB"/>
+    <SolidColorBrush x:Key="CardBg" Color="#1D1D21"/>
+
+    <Style TargetType="l:Row">
+      <Setter Property="Margin" Value="0,0,0,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="l:Row">
+            <Border Background="{StaticResource CardBg}" CornerRadius="6" Padding="18,12" MinHeight="64">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,28,0">
+                  <TextBlock Text="{TemplateBinding Title}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="H" Text="{TemplateBinding Hint}" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+                <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Hint" Value="{x:Null}"><Setter TargetName="H" Property="Visibility" Value="Collapsed"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- рамка фокуса, видно лише при керуванні з клавіатури -->
+    <Style x:Key="FocusRing">
+      <Setter Property="Control.Template">
+        <Setter.Value><ControlTemplate><Rectangle Stroke="White" StrokeThickness="2" RadiusX="8" RadiusY="8"/></ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Switch" TargetType="CheckBox">
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Track" Width="44" Height="22" CornerRadius="11" Background="#2B2B30" BorderBrush="#8B8B93" BorderThickness="1">
+              <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#C9C9CF" HorizontalAlignment="Left" Margin="4,0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}"/>
+                <Setter TargetName="Track" Property="BorderThickness" Value="0"/>
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Knob" Property="Fill" Value="#101012"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="Value" TargetType="TextBlock">
+      <Setter Property="Width" Value="64"/>
+      <Setter Property="TextAlignment" Value="Right"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="Foreground" Value="{StaticResource Dim}"/>
+    </Style>
+
+    <!-- картка режиму і пункт бічного меню -->
+    <Style x:Key="Card" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="#F3F3F4"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Margin" Value="0,0,8,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="B" Background="{StaticResource CardBg}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6" Padding="14,12">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#26262B"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Nav" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="#F3F3F4"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="0,0,0,2"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="B" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="6" Padding="12,9">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#1F1F23"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#2A2A2F"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Bare" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Template">
+        <Setter.Value><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="212"/><ColumnDefinition/></Grid.ColumnDefinitions>
+
+    <DockPanel Margin="12,18,8,16">
+      <TextBlock DockPanel.Dock="Top" Text="Zagrava" FontSize="22" FontWeight="SemiBold" Margin="14,0,0,18"/>
+      <Border DockPanel.Dock="Bottom" Background="{StaticResource CardBg}" CornerRadius="6" Padding="14,10">
+        <Grid>
+          <TextBlock Text="{l:T 'Підсвітка', 'Lights'}" VerticalAlignment="Center"/>
+          <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Enabled}" HorizontalAlignment="Right" AutomationProperties.Name="{l:T 'Підсвітка', 'Lights'}"/>
+        </Grid>
+      </Border>
+      <ListBox x:Name="Nav" Style="{StaticResource Bare}" ItemContainerStyle="{StaticResource Nav}" VerticalAlignment="Top" SelectionChanged="OnNav">
+        <ListBoxItem Tag="&#xE706;" Content="{l:T 'Світло', 'Light'}" Style="{StaticResource Nav}"/>
+        <ListBoxItem Tag="&#xE88E;" Content="{l:T 'Стрічка', 'Strip'}" Style="{StaticResource Nav}"/>
+        <ListBoxItem Tag="&#xE7F4;" Content="{l:T 'Зображення', 'Picture'}" Style="{StaticResource Nav}"/>
+        <ListBoxItem Tag="&#xE713;" Content="{l:T 'Програма', 'App'}" Style="{StaticResource Nav}"/>
+      </ListBox>
+    </DockPanel>
+
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions><RowDefinition Height="300"/><RowDefinition/></Grid.RowDefinitions>
+      <l:Preview x:Name="View"/>
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="280" IsHitTestVisible="False">
+        <TextBlock x:Name="StatusText" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StatusInfo" Foreground="{StaticResource Dim}" FontSize="12.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0"/>
+      </StackPanel>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="16,0,24,20">
+        <Grid x:Name="Pages">
+
+          <StackPanel>
+            <ListBox x:Name="Modes" Style="{StaticResource Bare}" ItemContainerStyle="{StaticResource Card}" SelectedValuePath="Mode" SelectedValue="{Binding Mode}" Margin="0,0,-8,12">
+              <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+                    <TextBlock Text="{Binding Hint}" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <l:Row x:Name="ColorRow" Title="{l:T 'Колір', 'Color'}" Hint="{l:T 'Тягни по полю або впиши код', 'Drag across the field or type a code'}">
+              <StackPanel Orientation="Horizontal">
+                <l:ColorField x:Name="Field" Width="300" Height="96" Hex="{Binding Color}" Picked="OnPicked"/>
+                <TextBox x:Name="HexBox" Width="96" Margin="16,0,0,0" VerticalAlignment="Center" MaxLength="7" Text="{Binding Color, UpdateSourceTrigger=LostFocus}" KeyDown="OnEnter" AutomationProperties.Name="{l:T 'Код кольору', 'Color code'}"/>
+              </StackPanel>
+            </l:Row>
+            <l:Row x:Name="SpeedRow" Title="{l:T 'Швидкість', 'Speed'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="SpeedS" Width="300" Minimum="0.25" Maximum="4" TickFrequency="0.25" IsSnapToTickEnabled="True" Value="{Binding Speed}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=SpeedS, StringFormat='×{0:0.##}'}"/>
+              </StackPanel>
+            </l:Row>
+            <l:Row Title="{l:T 'Яскравість', 'Brightness'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="BrightS" Width="300" Minimum="0.05" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding Brightness}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=BrightS, StringFormat='{}{0:0%}'}"/>
+              </StackPanel>
+            </l:Row>
+          </StackPanel>
+
+          <StackPanel>
+            <l:Row Title="{l:T 'Перевірка стрічки', 'Strip test'}" Hint="{l:T 'Перший діод білий, ліво червоне, верх зелений, право синє, низ жовтий. Стрічка має збігтися з малюнком угорі.', 'First LED white, left red, top green, right blue, bottom yellow. The strip should match the picture above.'}">
+              <CheckBox x:Name="TestBox" Style="{StaticResource Switch}" Checked="OnTest" Unchecked="OnTest"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Порт', 'Port'}" Hint="{l:T 'Контролер із прошивкою Adalight', 'Controller running Adalight firmware'}">
+              <ComboBox x:Name="Ports" Width="200" SelectedItem="{Binding Port}" DropDownOpened="OnPorts"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Швидкість порту', 'Baud rate'}" Hint="{l:T 'Така сама, як у прошивці', 'Must match the firmware'}">
+              <ComboBox x:Name="Bauds" Width="200" SelectedItem="{Binding Baud}"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Кількість діодів', 'LED count'}" Hint="{l:T '0, якщо на цій стороні стрічки нема', '0 if there is no strip on that side'}">
+              <StackPanel Orientation="Horizontal">
+                <StackPanel Margin="0,0,8,0"><TextBlock Text="{l:T 'Ліво', 'Left'}" FontSize="12.5" Margin="0,0,0,4"/><TextBox Text="{Binding Left, UpdateSourceTrigger=PropertyChanged}" Width="86" MaxLength="3" AutomationProperties.Name="{l:T 'Ліво', 'Left'}"/></StackPanel>
+                <StackPanel Margin="0,0,8,0"><TextBlock Text="{l:T 'Верх', 'Top'}" FontSize="12.5" Margin="0,0,0,4"/><TextBox Text="{Binding Top, UpdateSourceTrigger=PropertyChanged}" Width="86" MaxLength="3" AutomationProperties.Name="{l:T 'Верх', 'Top'}"/></StackPanel>
+                <StackPanel Margin="0,0,8,0"><TextBlock Text="{l:T 'Право', 'Right'}" FontSize="12.5" Margin="0,0,0,4"/><TextBox Text="{Binding Right, UpdateSourceTrigger=PropertyChanged}" Width="86" MaxLength="3" AutomationProperties.Name="{l:T 'Право', 'Right'}"/></StackPanel>
+                <StackPanel><TextBlock Text="{l:T 'Низ', 'Bottom'}" FontSize="12.5" Margin="0,0,0,4"/><TextBox Text="{Binding Bottom, UpdateSourceTrigger=PropertyChanged}" Width="86" MaxLength="3" AutomationProperties.Name="{l:T 'Низ', 'Bottom'}"/></StackPanel>
+              </StackPanel>
+            </l:Row>
+            <l:Row Title="{l:T 'Початок стрічки', 'Strip starts at'}" Hint="{l:T 'Якщо дивитись на екран', 'As you look at the screen'}">
+              <ComboBox x:Name="Corners" Width="200" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Start}"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Напрямок', 'Direction'}">
+              <ComboBox x:Name="Directions" Width="200" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Reverse}"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Зсув першого діода', 'First LED offset'}" Hint="{l:T 'Коли стрічка починається не в кутку', 'For strips that do not start in a corner'}">
+              <TextBox Width="90" Text="{Binding Offset, UpdateSourceTrigger=PropertyChanged}" MaxLength="5"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Порядок кольорів', 'Color order'}" Hint="{l:T 'Зміни, якщо в перевірці кольори не ті', 'Change it if the test shows wrong colors'}">
+              <ComboBox x:Name="Orders" Width="200" SelectedItem="{Binding ColorOrder}"/>
+            </l:Row>
+          </StackPanel>
+
+          <StackPanel>
+            <l:Row Title="{l:T 'Монітор', 'Monitor'}">
+              <ComboBox x:Name="Monitors" Width="260" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Monitor}"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Глибина ділянок', 'Zone depth'}" Hint="{l:T 'Скільки екрана від краю бере кожен діод', 'How far in from the edge each LED looks'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="DepthS" Width="260" Minimum="0.02" Maximum="0.3" TickFrequency="0.01" IsSnapToTickEnabled="True" Value="{Binding Depth}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=DepthS, StringFormat='{}{0:0%}'}"/>
+              </StackPanel>
+            </l:Row>
+            <l:Row Title="{l:T 'Плавність', 'Smoothing'}" Hint="{l:T 'Менше: різкіша реакція. Більше: спокійніше світло.', 'Lower reacts faster, higher is calmer.'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="SmoothS" Width="260" Minimum="0" Maximum="500" TickFrequency="10" IsSnapToTickEnabled="True" Value="{Binding SmoothingMs}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=SmoothS, StringFormat={l:T '\{0:0\} мс', '\{0:0\} ms'}}"/>
+              </StackPanel>
+            </l:Row>
+            <l:Row Title="{l:T 'Гама', 'Gamma'}" Hint="{l:T 'Більше: насиченіші темні кольори', 'Higher makes dark colors deeper'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="GammaS" Width="260" Minimum="1" Maximum="3" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding Gamma}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=GammaS, StringFormat='{}{0:0.0}'}"/>
+              </StackPanel>
+            </l:Row>
+            <l:Row Title="{l:T 'Кадрів на секунду', 'Frames per second'}" Hint="{l:T 'Довга стрічка на повільному порту покаже менше', 'A long strip on a slow port will run lower'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="FpsS" Width="260" Minimum="10" Maximum="120" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding Fps}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=FpsS, StringFormat='{}{0:0}'}"/>
+              </StackPanel>
+            </l:Row>
+          </StackPanel>
+
+          <StackPanel>
+            <l:Row Title="{l:T 'Запускати разом із Windows', 'Start with Windows'}" Hint="{l:T 'Тихо, лише іконка біля годинника', 'Quietly, only the icon near the clock'}">
+              <CheckBox x:Name="AutoBox" Style="{StaticResource Switch}" Checked="OnAutostart" Unchecked="OnAutostart"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Мова', 'Language'}">
+              <ComboBox x:Name="Languages" Width="200" DisplayMemberPath="Name" SelectedValuePath="Value" SelectedValue="{Binding Language}"/>
+            </l:Row>
+            <l:Row Title="{l:T 'Файли програми', 'App files'}" Hint="{l:T 'config.json і журнал zagrava.log', 'config.json and the zagrava.log file'}">
+              <Button Content="{l:T 'Відкрити теку', 'Open folder'}" Click="OnFolder"/>
+            </l:Row>
+            <l:Row x:Name="About" Title="Zagrava">
+              <Button Content="GitHub" Click="OnGitHub"/>
+            </l:Row>
+          </StackPanel>
+        </Grid>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>
