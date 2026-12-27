@@ -99,6 +99,12 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <DataTemplate x:Key="CardText">
+      <StackPanel>
+        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
+        <TextBlock Text="{Binding Hint}" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
+      </StackPanel>
+    </DataTemplate>
     <Style x:Key="Nav" TargetType="ListBoxItem">
       <Setter Property="Foreground" Value="#F3F3F4"/>
       <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
@@ -146,6 +152,7 @@
         <ListBoxItem Tag="&#xE706;" Content="{l:T 'Світло', 'Light'}" Style="{StaticResource Nav}"/>
         <ListBoxItem Tag="&#xE88E;" Content="{l:T 'Стрічка', 'Strip'}" Style="{StaticResource Nav}"/>
         <ListBoxItem Tag="&#xE7F4;" Content="{l:T 'Зображення', 'Picture'}" Style="{StaticResource Nav}"/>
+        <ListBoxItem Tag="&#xEA80;" Content="Yeelight" Style="{StaticResource Nav}"/>
         <ListBoxItem Tag="&#xE713;" Content="{l:T 'Програма', 'App'}" Style="{StaticResource Nav}"/>
       </ListBox>
     </DockPanel>
@@ -162,16 +169,8 @@
         <Grid x:Name="Pages">
 
           <StackPanel>
-            <ListBox x:Name="Modes" Style="{StaticResource Bare}" ItemContainerStyle="{StaticResource Card}" SelectedValuePath="Mode" SelectedValue="{Binding Mode}" Margin="0,0,-8,12">
+            <ListBox x:Name="Modes" Style="{StaticResource Bare}" ItemContainerStyle="{StaticResource Card}" SelectedValuePath="Mode" SelectedValue="{Binding Mode}" ItemTemplate="{StaticResource CardText}" Margin="0,0,-8,12">
               <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ListBox.ItemsPanel>
-              <ListBox.ItemTemplate>
-                <DataTemplate>
-                  <StackPanel>
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15"/>
-                    <TextBlock Text="{Binding Hint}" Foreground="{StaticResource Dim}" FontSize="12.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
-                  </StackPanel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
             </ListBox>
             <l:Row x:Name="ColorRow" Title="{l:T 'Колір', 'Color'}" Hint="{l:T 'Тягни по полю або впиши код', 'Drag across the field or type a code'}">
               <StackPanel Orientation="Horizontal">
@@ -253,6 +252,33 @@
                 <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=FpsS, StringFormat='{}{0:0}'}"/>
               </StackPanel>
             </l:Row>
+          </StackPanel>
+
+          <StackPanel>
+            <l:Row x:Name="LampRow" Title="{l:T 'Лампа Yeelight', 'Yeelight lamp'}">
+              <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lamp}"/>
+            </l:Row>
+            <l:Row x:Name="FrontRow" Title="{l:T 'Переднє світло', 'Front light'}" Hint="{l:T 'Яскравість і теплоту лампа пам\'ятає з пульта', 'The lamp keeps the brightness and warmth set with its remote'}">
+              <CheckBox x:Name="FrontBox" Style="{StaticResource Switch}" Checked="OnFront" Unchecked="OnFront"/>
+            </l:Row>
+            <StackPanel x:Name="BackPanel">
+              <TextBlock Text="{l:T 'Задня підсвітка', 'Back light'}" FontSize="15" FontWeight="SemiBold" Margin="2,14,0,8"/>
+              <ListBox x:Name="Backs" Style="{StaticResource Bare}" ItemContainerStyle="{StaticResource Card}" ItemTemplate="{StaticResource CardText}" SelectedValuePath="Mode" SelectedValue="{Binding LampBack}" Margin="0,0,-8,12" AutomationProperties.Name="{l:T 'Задня підсвітка', 'Back light'}">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+              </ListBox>
+              <l:Row x:Name="LampColorRow" Title="{l:T 'Колір лампи', 'Lamp color'}" Hint="{l:T 'Тягни по полю або впиши код', 'Drag across the field or type a code'}">
+                <StackPanel Orientation="Horizontal">
+                  <l:ColorField Width="300" Height="96" Hex="{Binding LampColor}" Picked="OnPicked"/>
+                  <TextBox x:Name="LampHexBox" Width="96" Margin="16,0,0,0" VerticalAlignment="Center" MaxLength="7" Text="{Binding LampColor, UpdateSourceTrigger=LostFocus}" KeyDown="OnEnter" AutomationProperties.Name="{l:T 'Код кольору лампи', 'Lamp color code'}"/>
+                </StackPanel>
+              </l:Row>
+              <l:Row x:Name="LampBrightRow" Title="{l:T 'Яскравість задньої підсвітки', 'Back light brightness'}">
+                <StackPanel Orientation="Horizontal">
+                  <Slider x:Name="LampS" Width="300" Minimum="0.05" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding LampBrightness}"/>
+                  <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=LampS, StringFormat='{}{0:0%}'}"/>
+                </StackPanel>
+              </l:Row>
+            </StackPanel>
           </StackPanel>
 
           <StackPanel>

@@ -46,18 +46,41 @@ static class SelfTest
         var rb = Effects.Render(fx, 0);
         Check(rb[0] == 1 && rb[1] == 0 && rb[2] == 0 && rb[20 * 3 + 1] == 1 && rb[20 * 3] < 0.01f && rb[40 * 3 + 2] == 1 && rb[40 * 3 + 1] < 0.01f, "веселка");
 
+        // --- лампа (лише розрахунки, справжню не чіпаємо) ---
+        var lc = new Config { Left = 20, Top = 21, Right = 19, Gamma = 1 };
+        var lamp = Leds.Layout(lc);
+        (int Rgb, int Bright) Lit(float r, float g, float b, int was = 50) =>
+            Lamp.Frame([r, g, b], lc, (0x123456, was));
+        var green = Leds.TopMiddle(Leds.TestPattern(lamp), lamp);
+        Check(green is [0, 1, 0], "лампа бере колір середини верху");
+        var sides = Leds.Layout(Strip(1, 0, 1, 0));
+        Check(Leds.TopMiddle([1, 0, 0, 0, 0, 1], sides) is [0.5f, 0, 0.5f] && Leds.TopMiddle([], []) is [0, 0, 0], "лампа без верхньої сторони");
+        Check(Lit(1, 0.5f, 0) == (0xFF8000, 100) && Lit(0.2f, 0.1f, 0) == (0xFF8000, 20), "темний колір лампи йде в яскравість");
+        Check(Lit(0, 0, 0) == (0x123456, 0) && Lit(0.007f, 0, 0).Bright == 1 && Lit(0.007f, 0, 0, 0).Bright == 0, "лампа гасне на чорному і не блимає на межі");
+        lc.Brightness = 0.5f; lc.LampBrightness = 0.5f;
+        Check(Lit(1, 1, 1) == (0xFFFFFF, 25), "яскравість лампи");
+        lc.LampBack = LampBack.Color;
+        Check(Lit(1, 1, 1) == (0xFFFFFF, 50), "окремий колір лампи не залежить від яскравості стрічки");
+        Check(Lamp.Suits("HTTP/1.1 200 OK\r\nmodel: lamp15\r\nsupport: get_prop bg_set_scene udp_sess_new\r\npower: on\r\n")
+            && !Lamp.Suits("HTTP/1.1 200 OK\r\nmodel: color\r\nsupport: get_prop set_scene udp_sess_new\r\n"), "пошук підходящої лампи");
+        Check(Lamp.Guess("HTTP/1.1 200 OK\r\npower: on\r\nbright: 100\r\nrgb: 13395711\r\n") is ["on", "50", "1", "13395711", ..], "колір лампи з відповіді на пошук");
+        using (var cmd = System.Text.Json.JsonDocument.Parse(Lamp.Command("bg_set_scene", "\"color\",255,40,0,\"sudden\"", "ab12")))
+            Check(cmd.RootElement.GetProperty("params")[1].GetInt32() == 255 && cmd.RootElement.GetProperty("token").GetString() == "ab12", "команда лампі");
+
         string real = Config.FilePath;
         Config.FilePath = Path.Combine(Path.GetTempPath(), $"zagrava-selftest-{Environment.ProcessId}.json");
         try
         {
-            new Config { Mode = LightMode.Breathing, Color = "#123456", Speed = 0.25f, Start = Corner.TopRight, Left = 7 }.Save();
+            new Config { Mode = LightMode.Breathing, Color = "#123456", Speed = 0.25f, Start = Corner.TopRight, Left = 7, Lamp = true, LampBack = LampBack.Color, LampColor = "#0000FF", LampBrightness = 0.4f }.Save();
             var back = Config.Load();
-            Check(back is { Mode: LightMode.Breathing, Color: "#123456", Speed: 0.25f, Start: Corner.TopRight, Left: 7 }, "налаштування зберігаються");
+            Check(back is { Mode: LightMode.Breathing, Color: "#123456", Speed: 0.25f, Start: Corner.TopRight, Left: 7, Lamp: true, LampBack: LampBack.Color, LampColor: "#0000FF", LampBrightness: 0.4f }, "налаштування зберігаються");
             File.WriteAllText(Config.FilePath, """{ "Left": -5, "Fps": 0, "Color": "зелений", "ColorOrder": "XYZ", "Port": null }""");
             back = Config.Load();
             Check(back is { Left: 0, Fps: 5, Color: "#FF8C28", ColorOrder: "RGB", Port: "" }, "неправильні значення виправляються");
         }
         finally { File.Delete(Config.FilePath); Config.FilePath = real; }
+
+        var lampRun = Task.Run(FakeLamp.Run); // іде паралельно із захватом
 
         // --- живий захват ---
         var cfg = Strip(20, 21, 19, 0);
@@ -118,6 +141,7 @@ static class SelfTest
         Verify("знову без смуг");
         form.Close();
         eng.Stop();
+        foreach (var (good, name) in lampRun.GetAwaiter().GetResult()) Check(good, name);
 
         File.WriteAllLines(Path.Combine(AppContext.BaseDirectory, "selftest.txt"), log);
         return ok ? 0 : 1;

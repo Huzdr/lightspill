@@ -32,11 +32,28 @@ You need:
 - **Any layout:** one to four sides, any starting corner, either direction, an offset for strips that start mid-side.
 - **Full screen capture** through DXGI Desktop Duplication. The graphics card shrinks the picture, so the processor does very little.
 - **Black bars** in films are detected and skipped.
+- **Yeelight Screen Light Bar Pro** can join in: see [below](#yeelight-light-bar).
 - **Reconnects by itself** after the cable is unplugged, the display mode changes or the PC wakes up.
 - English and Ukrainian interface.
 
+## Yeelight light bar
+
+Zagrava can drive a Yeelight Screen Light Bar Pro together with the strip.
+
+1. In the Yeelight app, open the lamp and turn on **LAN Control**.
+2. In Zagrava, open the **Yeelight** tab and turn the lamp on. It is found by itself.
+
+![Yeelight settings](docs/yeelight.png)
+
+- **Front light** switches the white light on and off, here or in the tray menu. The lamp keeps the brightness and warmth set with its remote.
+- **Back light** follows the middle of the top side in every mode, shows its own color, or stays as you set it with the remote.
+
+When you turn the lamp off in Zagrava or exit, the back light returns to the color it had before. It goes dark when the PC sleeps or shuts down, unless you chose to leave it alone.
+
 ## Limits
 
+- The light bar shows one color at a time. Only the Screen Light Bar Pro (`lamp15`) has been tested, and Zagrava uses the first suitable lamp it finds.
+- The light bar accepts only a few programs at a time. Turn off screen sync and effects in Yeelight Station while Zagrava drives the lamp.
 - Protected video (Netflix and similar) can be captured as black, so the strip stays dark.
 - Rotated monitors are not supported yet.
 - HDR is converted to normal colors with a fixed white level and has not been tested on an HDR display.
@@ -66,6 +83,8 @@ dotnet publish src -c Release -o app
 2. Впиши кількість діодів на кожній стороні, 0 там, де стрічки нема.
 3. Увімкни **Перевірку стрічки**. Стрічка має збігтися з малюнком у вікні. Якщо ні, зміни початок, напрямок або порядок кольорів.
 4. На сторінці **Світло** вибери режим.
+
+**Лампа Yeelight Screen Light Bar Pro:** увімкни для неї **LAN Control** у застосунку Yeelight, а потім саму лампу на вкладці **Yeelight**. Переднє світло вмикається там само або в меню біля годинника. Задня підсвітка повторює середину верху стрічки, світить окремим кольором або лишається без змін. Після виходу Zagrava повертає їй попередній колір.
 
 **Обмеження:** захищене відео (Netflix тощо) може захоплюватись чорним, повернуті монітори поки не підтримуються, HDR на справжньому HDR-екрані не перевірено.
 

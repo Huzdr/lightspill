@@ -16,6 +16,8 @@ sealed partial class MainWindow : Window
     const string Repo = "https://github.com/Huzdr/zagrava";
     sealed record Item(object Value, string Name) { public override string ToString() => Name; }
 
+    sealed record BackItem(LampBack Mode, string Name, string Hint) { public override string ToString() => Name; }
+
     readonly Shell _shell;
     readonly ObservableCollection<string> _ports = [];
     readonly DispatcherTimer _status = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -38,6 +40,12 @@ sealed partial class MainWindow : Window
         var cfg = shell.Config;
 
         Modes.ItemsSource = ModeItem.All();
+        Backs.ItemsSource = new BackItem[]
+        {
+            new(LampBack.Strip, L.T("Як стрічка", "Like the strip"), L.T("Повторює середину верху в усіх режимах", "Follows the middle of the top side in every mode")),
+            new(LampBack.Color, L.T("Окремий колір", "Its own color"), L.T("Рівне світло, яке не залежить від стрічки", "Steady light that ignores the strip")),
+            new(LampBack.Own, L.T("Без змін", "Leave it"), L.T("Світить так, як налаштовано пультом", "Stays as set with the remote")),
+        };
         Ports.ItemsSource = _ports;
         OnPorts(null, EventArgs.Empty);
         Bauds.ItemsSource = new[] { 9600, 38400, 57600, 115200, 230400, 250000, 460800, 500000, 921600, 1000000, 2000000, cfg.Baud }.Distinct().Order().ToArray();
@@ -67,7 +75,7 @@ sealed partial class MainWindow : Window
         AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, e) => { if (e.OriginalSource != Nav) Changed(); }));
         AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => Changed()));
         AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => Changed()));
-        AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, e) => { if (e.OriginalSource != HexBox) Changed(); }));
+        AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, e) => { if (e.OriginalSource != HexBox && e.OriginalSource != LampHexBox) Changed(); }));
         AddHandler(LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) =>
         {
             if (e.OriginalSource is not TextBox) return;
@@ -106,6 +114,10 @@ sealed partial class MainWindow : Window
         var mode = _shell.Config.Mode;
         ColorRow.Visibility = mode is LightMode.Static or LightMode.Breathing ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = mode is LightMode.Breathing or LightMode.Rainbow ? Visibility.Visible : Visibility.Collapsed;
+        var back = _shell.Config.LampBack;
+        BackPanel.Visibility = _shell.Config.Lamp ? Visibility.Visible : Visibility.Collapsed;
+        LampColorRow.Visibility = back == LampBack.Color ? Visibility.Visible : Visibility.Collapsed;
+        LampBrightRow.Visibility = back != LampBack.Own ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void ShowStatus()
@@ -130,6 +142,18 @@ sealed partial class MainWindow : Window
             State.Running => L.T($"{cfg.Port}, діодів: {cfg.Count}, {_shell.Engine.Fps} к/с", $"{cfg.Port}, {cfg.Count} LEDs, {_shell.Engine.Fps} fps"),
             _ => "",
         };
+        FrontRow.Visibility = _shell.Lamp.State == LampState.Running ? Visibility.Visible : Visibility.Collapsed;
+        _showing = true;
+        FrontBox.IsChecked = _shell.Lamp.Front;
+        _showing = false;
+        LampRow.Hint = _shell.Lamp.State switch
+        {
+            LampState.Running => L.T("Підключено", "Connected"),
+            LampState.Searching => L.T("Шукаю лампу в мережі…", "Looking for the lamp on your network…"),
+            LampState.NotFound => L.T("Не знайдено. Увімкни для лампи LAN Control у застосунку Yeelight і перевір, що вона в одній мережі з ПК.",
+                                      "Not found. Turn on LAN Control for the lamp in the Yeelight app and check that it is on the same network as this PC."),
+            _ => L.T("Керувати переднім світлом і задньою підсвіткою лампи", "Control the front and back light of the lamp"),
+        };
     }
 
     void OnNav(object sender, SelectionChangedEventArgs e)
@@ -150,10 +174,16 @@ sealed partial class MainWindow : Window
 
     void OnEnter(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) HexBox.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        if (e.Key == Key.Enter) ((TextBox)sender).MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
     }
 
     void OnTest(object sender, RoutedEventArgs e) => _shell.Engine.Test = TestBox.IsChecked == true;
+
+    bool _showing; // вмикач лише показує стан лампи, його ніхто не натискав
+    void OnFront(object sender, RoutedEventArgs e)
+    {
+        if (!_showing) _shell.Lamp.SetFront(FrontBox.IsChecked == true);
+    }
 
     void OnAutostart(object sender, RoutedEventArgs e)
     {

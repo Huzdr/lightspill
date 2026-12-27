@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 namespace Zagrava;
 
 enum LightMode { Screen, Static, Breathing, Rainbow }
+enum LampBack { Strip, Color, Own } // задня підсвітка лампи: як стрічка, окремий колір, не чіпати
 enum Corner { BottomLeft, TopLeft, TopRight, BottomRight }
 
 /// Чернетка налаштувань для вікна. Рушій отримує лише незмінні копії через Snapshot().
@@ -36,6 +37,11 @@ sealed class Config : INotifyPropertyChanged
     public float Gamma { get; set; } = 2.2f;
     public int Fps { get; set; } = 50;
 
+    public bool Lamp { get; set; } // підключатися до лампи Yeelight
+    public LampBack LampBack { get; set; } = LampBack.Strip;
+    public string LampColor { get; set; } = "#FF8C28";
+    public float LampBrightness { get; set; } = 1;
+
     public string Language { get; set; } = ""; // "" — як у Windows, "uk", "en"
 
     [JsonIgnore] public int Count => Left + Top + Right + Bottom;
@@ -63,13 +69,16 @@ sealed class Config : INotifyPropertyChanged
         Fps = Math.Clamp(Fps, 5, 120);
         Speed = Math.Clamp(Speed, 0.1f, 10);
         Brightness = Math.Clamp(Brightness, 0, 1);
+        LampBrightness = Math.Clamp(LampBrightness, 0, 1);
         Depth = Math.Clamp(Depth, 0.01f, 0.5f);
         SmoothingMs = Math.Clamp(SmoothingMs, 0, 2000);
         Gamma = Math.Clamp(Gamma, 0.5f, 4);
         Port ??= ""; Monitor ??= ""; Language ??= "";
-        if (Color == null || !Regex.IsMatch(Color, "^#[0-9A-Fa-f]{6}$")) Color = "#FF8C28";
+        Color = Hex(Color); LampColor = Hex(LampColor);
         if (ColorOrder is not { Length: 3 } || !"RGB".All(ColorOrder.Contains)) ColorOrder = "RGB";
     }
+
+    static string Hex(string? s) => s != null && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$") ? s : "#FF8C28";
 
     static readonly JsonSerializerOptions Opt = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
     public static string FilePath { get; set; } = Path.Combine(AppContext.BaseDirectory, "config.json");

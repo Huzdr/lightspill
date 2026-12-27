@@ -74,6 +74,14 @@ static class Leds
         return rgb;
     }
 
+    /// Середній колір діодів посередині верху, біля лампи. Без верхньої сторони — усієї стрічки.
+    public static float[] TopMiddle(float[] rgb, Cell[] cells)
+    {
+        var near = Enumerable.Range(0, cells.Length).Where(i => cells[i] is { Side: Side.Top, X0: < 0.66f, X1: > 0.34f }).ToArray();
+        if (near.Length == 0) near = Enumerable.Range(0, cells.Length).ToArray();
+        return [.. Enumerable.Range(0, 3).Select(k => near.Select(i => rgb[i * 3 + k]).DefaultIfEmpty().Average())];
+    }
+
     /// Пакет Adalight: "Ada", кількість-1, контрольна сума, кольори.
     public static byte[] Packet(float[] rgb, Config c)
     {

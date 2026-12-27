@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace Zagrava;
@@ -44,6 +45,7 @@ sealed class Shell : IDisposable
 
     public Config Config { get; }
     public Engine Engine { get; }
+    public Lamp Lamp { get; }
 
     public Shell(Application app, Config config)
     {
@@ -51,6 +53,8 @@ sealed class Shell : IDisposable
         Config = config;
         Engine = new Engine(config.Snapshot());
         Engine.Start();
+        Lamp = new Lamp(Engine);
+        Lamp.Start();
 
         _save.Tick += (_, _) => Save();
         _tray = new Forms.NotifyIcon
@@ -61,7 +65,15 @@ sealed class Shell : IDisposable
             Visible = true,
         };
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowWindow(); };
-        app.SessionEnding += (_, _) => Dispose(); // гасимо стрічку при вимкненні ПК
+        app.SessionEnding += (_, _) => { Lamp.Dark = true; Dispose(); }; // гасимо стрічку й лампу при вимкненні ПК
+        SystemEvents.PowerModeChanged += OnPower;
+    }
+
+    /// Лампа має власне живлення, тому на час сну ПК її треба погасити окремо.
+    void OnPower(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Suspend) { Lamp.Dark = true; Thread.Sleep(150); }
+        else if (e.Mode == PowerModes.Resume) Lamp.Dark = false;
     }
 
     Forms.ContextMenuStrip BuildMenu()
@@ -70,6 +82,8 @@ sealed class Shell : IDisposable
         menu.Items.Add(L.T("Налаштування", "Settings"), null, (_, _) => ShowWindow());
         var on = new Forms.ToolStripMenuItem(L.T("Підсвітка увімкнена", "Lights on"), null, (_, _) => { Config.Enabled = !Config.Enabled; Changed(); });
         menu.Items.Add(on);
+        var front = new Forms.ToolStripMenuItem(L.T("Переднє світло лампи", "Lamp front light"), null, (_, _) => Lamp.SetFront(!Lamp.Front));
+        menu.Items.Add(front);
         menu.Items.Add(new Forms.ToolStripSeparator());
         var modes = ModeItem.All().Select(m => new Forms.ToolStripMenuItem(m.Name, null, (_, _) => { Config.Mode = m.Mode; Changed(); }) { Tag = m.Mode }).ToArray();
         menu.Items.AddRange(modes);
@@ -78,6 +92,8 @@ sealed class Shell : IDisposable
         menu.Opening += (_, _) =>
         {
             on.Checked = Config.Enabled;
+            front.Visible = Lamp.State == LampState.Running;
+            front.Checked = Lamp.Front;
             foreach (var m in modes) m.Checked = (LightMode)m.Tag! == Config.Mode;
         };
         return menu;
@@ -133,7 +149,10 @@ sealed class Shell : IDisposable
         if (_save.IsEnabled) Save();
         _tray.Visible = false;
         _tray.Dispose();
+        SystemEvents.PowerModeChanged -= OnPower;
+        Lamp.Stop();
         Engine.Stop();
+        Lamp.Join();
     }
 }
 
