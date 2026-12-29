@@ -37,6 +37,14 @@ static class SelfTest
         Check(grb[6] == 0 && grb[7] == 255, "порядок GRB");
         Check(Leds.MaxFps(Strip(75, 75, 75, 75)) is > 10 and < 11, "300 діодів на 115200 не переповнюють порт");
 
+        var dim = new Config { Boost = 25 };
+        byte[] Lifted(float r, float g, float b) => Leds.Packet(Leds.Lift([r, g, b], dim), dim)[6..];
+        Check(Lifted(0, 0, 0) is [0, 0, 0] && Lifted(1, 1, 1) is [255, 255, 255] && Lifted(0.02f, 0.02f, 0.02f)[0] <= 2, "підсилення не чіпає чорне й біле");
+        var warm = Lifted(0.2f, 0.1f, 0);
+        Check(warm[0] is > 100 and < 118 && Math.Abs((float)warm[1] / warm[0] - 0.218f) < 0.01f && warm[2] == 0, "підсилення піднімає темний колір і зберігає відтінок");
+        dim.Boost = 1;
+        Check(Lifted(0.4f, 0.2f, 0.1f).SequenceEqual(Leds.Packet([0.4f, 0.2f, 0.1f], dim)[6..]), "підсилення ×1 нічого не міняє");
+
         var fx = new Config { Left = 20, Top = 20, Right = 20, Color = "#FF8000", Mode = LightMode.Static };
         var st = Effects.Render(fx, 3);
         Check(st.Length == 180 && st[177] == 1 && Math.Abs(st[178] - 0.502f) < 0.01f && st[179] == 0, "статичний колір");
@@ -71,9 +79,9 @@ static class SelfTest
         Config.FilePath = Path.Combine(Path.GetTempPath(), $"zagrava-selftest-{Environment.ProcessId}.json");
         try
         {
-            new Config { Mode = LightMode.Breathing, Color = "#123456", Speed = 0.25f, Start = Corner.TopRight, Left = 7, Lamp = true, LampBack = LampBack.Color, LampColor = "#0000FF", LampBrightness = 0.4f }.Save();
+            new Config { Mode = LightMode.Breathing, Color = "#123456", Speed = 0.25f, Boost = 40, Start = Corner.TopRight, Left = 7, Lamp = true, LampBack = LampBack.Color, LampColor = "#0000FF", LampBrightness = 0.4f }.Save();
             var back = Config.Load();
-            Check(back is { Mode: LightMode.Breathing, Color: "#123456", Speed: 0.25f, Start: Corner.TopRight, Left: 7, Lamp: true, LampBack: LampBack.Color, LampColor: "#0000FF", LampBrightness: 0.4f }, "налаштування зберігаються");
+            Check(back is { Mode: LightMode.Breathing, Color: "#123456", Speed: 0.25f, Boost: 40, Start: Corner.TopRight, Left: 7, Lamp: true, LampBack: LampBack.Color, LampColor: "#0000FF", LampBrightness: 0.4f }, "налаштування зберігаються");
             File.WriteAllText(Config.FilePath, """{ "Left": -5, "Fps": 0, "Color": "зелений", "ColorOrder": "XYZ", "Port": null }""");
             back = Config.Load();
             Check(back is { Left: 0, Fps: 5, Color: "#FF8C28", ColorOrder: "RGB", Port: "" }, "неправильні значення виправляються");

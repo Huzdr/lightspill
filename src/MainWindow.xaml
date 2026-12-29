@@ -190,6 +190,12 @@
                 <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=BrightS, StringFormat='{}{0:0%}'}"/>
               </StackPanel>
             </l:Row>
+            <l:Row x:Name="BoostRow" Title="{l:T 'Підсилення', 'Boost'}" Hint="{l:T 'Робить темні сцени яскравішими. ×1: вимкнено', 'Makes dark scenes brighter. ×1 is off'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="BoostS" Width="300" Minimum="1" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Boost}"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=BoostS, StringFormat='×{0:0}'}"/>
+              </StackPanel>
+            </l:Row>
           </StackPanel>
 
           <StackPanel>
@@ -258,8 +264,20 @@
             <l:Row x:Name="LampRow" Title="{l:T 'Лампа Yeelight', 'Yeelight lamp'}">
               <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lamp}"/>
             </l:Row>
-            <l:Row x:Name="FrontRow" Title="{l:T 'Переднє світло', 'Front light'}" Hint="{l:T 'Яскравість і теплоту лампа пам\'ятає з пульта', 'The lamp keeps the brightness and warmth set with its remote'}">
+            <l:Row x:Name="FrontRow" Title="{l:T 'Переднє світло', 'Front light'}" Hint="{l:T 'Є також у меню біля годинника', 'Also in the tray menu'}">
               <CheckBox x:Name="FrontBox" Style="{StaticResource Switch}" Checked="OnFront" Unchecked="OnFront"/>
+            </l:Row>
+            <l:Row x:Name="FrontBrightRow" Title="{l:T 'Яскравість переднього світла', 'Front light brightness'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="FrontBrightS" Width="300" Minimum="1" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="OnFrontBright"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=FrontBrightS, StringFormat='{}{0:0}%'}"/>
+              </StackPanel>
+            </l:Row>
+            <l:Row x:Name="FrontKelvinRow" Title="{l:T 'Температура', 'Color temperature'}" Hint="{l:T 'Ліворуч тепле світло, праворуч холодне', 'Warm on the left, cool on the right'}">
+              <StackPanel Orientation="Horizontal">
+                <Slider x:Name="FrontKelvinS" Width="300" Minimum="2700" Maximum="6500" TickFrequency="100" IsSnapToTickEnabled="True" ValueChanged="OnFrontKelvin"/>
+                <TextBlock Style="{StaticResource Value}" Text="{Binding Value, ElementName=FrontKelvinS, StringFormat='{}{0:0} K'}"/>
+              </StackPanel>
             </l:Row>
             <StackPanel x:Name="BackPanel">
               <TextBlock Text="{l:T 'Задня підсвітка', 'Back light'}" FontSize="15" FontWeight="SemiBold" Margin="2,14,0,8"/>

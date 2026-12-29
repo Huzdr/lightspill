@@ -11,7 +11,7 @@ namespace Zagrava;
 
 enum LampState { Off, Searching, NotFound, Running }
 
-/// Задня підсвітка лампи Yeelight світить разом із серединою верху стрічки або своїм кольором. Переднє світло лише вмикаємо й вимикаємо.
+/// Задня підсвітка лампи Yeelight світить разом із серединою верху стрічки або своїм кольором. Для переднього світла є вмикач, яскравість і температура.
 /// Кольори йдуть через сесію UDP, бо TCP у Yeelight приймає лише близько 60 команд на хвилину.
 /// shortcut: береться перша знайдена лампа, вибір додати, коли в когось їх буде дві.
 sealed class Lamp(Engine engine)
@@ -27,10 +27,15 @@ sealed class Lamp(Engine engine)
     int _frontRetry;            // що повторити, якщо лампа не послухалась
     long _frontSet;
 
+    // як Front, читаємо з лампи; вона приймає 1..100 % і 2700..6500 K, і лише коли переднє світло горить
+    public volatile int FrontBright = 100, FrontKelvin = 4000;
+    int _brightAsk, _kelvinAsk; // 0 нічого
+    int _lookRetry;             // 1 — звірити й, якщо команда загубилась, надіслати ще раз
+
     volatile bool _stop;
     Thread? _thread;
     readonly Link _link = new();
-    string[]? _before; // як світила лампа до нас: power, bright, lmode, rgb, ct, hue, sat, main_power
+    string[]? _before; // як світила лампа до нас: power, bright, lmode, rgb, ct, hue, sat, main_power, далі bright і ct переднього світла
 
     public void Start() { _thread = new Thread(Run) { IsBackground = true }; _thread.Start(); }
     public void Stop() => _stop = true;
@@ -41,6 +46,22 @@ sealed class Lamp(Engine engine)
         Front = on;
         Interlocked.Exchange(ref _frontSet, Environment.TickCount64);
         Interlocked.Exchange(ref _frontAsk, on ? 1 : -1);
+    }
+
+    public void SetFrontBright(int percent) { FrontBright = percent; AskLook(ref _brightAsk, percent); }
+    public void SetFrontKelvin(int kelvin) { FrontKelvin = kelvin; AskLook(ref _kelvinAsk, kelvin); }
+
+    void AskLook(ref int ask, int value)
+    {
+        Interlocked.Exchange(ref _frontSet, Environment.TickCount64);
+        Interlocked.Exchange(ref _lookRetry, 1);
+        Interlocked.Exchange(ref ask, value);
+    }
+
+    void ShowLook(string[] state)
+    {
+        if (int.TryParse(state[8], out int bright)) FrontBright = bright;
+        if (int.TryParse(state[9], out int kelvin)) FrontKelvin = kelvin;
     }
 
     bool Wanted => !_stop && engine.Config.Lamp;
@@ -73,6 +94,7 @@ sealed class Lamp(Engine engine)
     {
         var state = _link.Read(ip);
         if (state != null && _frontRetry == 0) Front = state[7] == "on";
+        if (state != null && _lookRetry == 0) ShowLook(state);
         using var udp = new UdpClient();
         udp.Client.ReceiveTimeout = 1500;
         udp.Connect(ip, UdpPort);
@@ -84,7 +106,7 @@ sealed class Lamp(Engine engine)
         connected();
 
         var clock = Stopwatch.StartNew();
-        double sent = -1000, asked = 0, heard = 0, read = -3500;
+        double sent = -1000, asked = 0, heard = 0, read = -3500, looked = 0;
         (int Rgb, int Bright) last = (0xFFFFFF, 0);
         Task<string[]?>? reading = null; // у фоні: під потоком кольорів лампа буває повільна, а світло чекати не має
         long readAt = 0;
@@ -107,6 +129,13 @@ sealed class Lamp(Engine engine)
                 _frontRetry = Math.Abs(front) == 1 ? front * 2 : 0;
                 read = now - 3500; // звіримо за 1,5 с
             }
+            if (now - looked > 100) // повзунок тягнуть швидко, а лампі вистачить 10 команд на секунду
+            {
+                int bright = Interlocked.Exchange(ref _brightAsk, 0), kelvin = Interlocked.Exchange(ref _kelvinAsk, 0);
+                if (bright != 0) Send(udp, Command("set_bright", $"{bright},\"sudden\",0", token));
+                if (kelvin != 0) Send(udp, Command("set_ct_abx", $"{kelvin},\"sudden\",0", token));
+                if (bright != 0 || kelvin != 0) { looked = now; read = now - 3500; }
+            }
             if (reading == null && now - read > 5000)
             {
                 (read, readAt) = (now, Environment.TickCount64);
@@ -121,6 +150,12 @@ sealed class Lamp(Engine engine)
                     if (_frontRetry != 0 && on != _frontRetry > 0) Interlocked.CompareExchange(ref _frontAsk, _frontRetry, 0);
                     else Front = on;
                     _frontRetry = 0;
+                    if (Interlocked.Exchange(ref _lookRetry, 0) == 1 && on && (s[8] != FrontBright.ToString() || s[9] != FrontKelvin.ToString()))
+                    {
+                        Interlocked.CompareExchange(ref _brightAsk, FrontBright, 0);
+                        Interlocked.CompareExchange(ref _kelvinAsk, FrontKelvin, 0);
+                    }
+                    else ShowLook(s);
                 }
                 reading = null;
             }
@@ -270,12 +305,12 @@ sealed class Lamp(Engine engine)
                 }
                 _tcp.ReceiveTimeout = wait;
                 _tcp.GetStream().Write(Encoding.ASCII.GetBytes(Command("get_prop",
-                    "\"bg_power\",\"bg_bright\",\"bg_lmode\",\"bg_rgb\",\"bg_ct\",\"bg_hue\",\"bg_sat\",\"main_power\"", id: ++_id) + "\r\n"));
+                    "\"bg_power\",\"bg_bright\",\"bg_lmode\",\"bg_rgb\",\"bg_ct\",\"bg_hue\",\"bg_sat\",\"main_power\",\"bright\",\"ct\"", id: ++_id) + "\r\n"));
                 while (_in!.ReadLine() is { } line) // перед відповіддю лампа може вставити повідомлення про зміни
                 {
                     using var j = JsonDocument.Parse(line);
                     if (!j.RootElement.TryGetProperty("id", out var id) || id.GetInt32() != _id) continue;
-                    if (j.RootElement.TryGetProperty("result", out var res) && res.GetArrayLength() == 8) return res.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
+                    if (j.RootElement.TryGetProperty("result", out var res) && res.GetArrayLength() == 10) return res.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
                     break;
                 }
             }

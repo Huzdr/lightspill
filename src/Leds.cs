@@ -54,6 +54,19 @@ static class Leds
         return res;
     }
 
+    /// Робить тьмяні кольори екрана яскравішими. Відтінок не міняється, чорне лишається чорним, біле білим.
+    public static float[] Lift(float[] rgb, Config c)
+    {
+        var res = new float[rgb.Length];
+        for (int i = 0; i < rgb.Length; i += 3)
+        {
+            float light = MathF.Pow(Math.Max(rgb[i], Math.Max(rgb[i + 1], rgb[i + 2])), c.Gamma);
+            float gain = MathF.Pow(c.Boost / (1 + (c.Boost - 1) * light), 1 / c.Gamma); // Packet ще піднесе до гами
+            for (int k = i; k < i + 3; k++) res[k] = rgb[k] * gain;
+        }
+        return res;
+    }
+
     static int Px(float v, float inset, int size) => (int)((inset + v * (1 - 2 * inset)) * size);
 
     /// Перевірка стрічки: перший діод білий, ліво червоне, верх зелений, право синє, низ жовтий.

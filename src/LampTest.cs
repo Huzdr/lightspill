@@ -11,9 +11,9 @@ sealed class FakeLamp : IDisposable
 {
     readonly TcpListener _tcp = new(IPAddress.Loopback, Lamp.TcpPort);
     readonly UdpClient _udp = new(new IPEndPoint(IPAddress.Loopback, Lamp.UdpPort));
-    public readonly string[] State = ["on", "50", "1", "13395711", "4000", "280", "60", "off"];
+    public readonly string[] State = ["on", "50", "1", "13395711", "4000", "280", "60", "off", "100", "3338"];
     public volatile string Token = "";
-    public volatile int Sessions, LosePower, Slow, Gap; // Slow — затримка відповіді, Gap — найдовша пауза між кадрами, мс
+    public volatile int Sessions, Lose, Slow, Gap; // Lose — скільки команд переднього світла загубити, Slow — затримка відповіді, Gap — найдовша пауза між кадрами, мс
     long _frame;
 
     public FakeLamp()
@@ -57,7 +57,10 @@ sealed class FakeLamp : IDisposable
         else if (j.RootElement.GetProperty("token").GetString() != Token) Reply("{\"id\":1, \"error\":{\"code\":-1, \"message\":\"invalid parameter\"}}");
         else if (method == "udp_sess_keep_alive") Reply($"{{\"id\":1, \"result\":[\"ok\"], \"token\":\"{Token}\"}}");
         else if (method == "bg_set_power") State[0] = p[0].GetString()!;
-        else if (method == "set_power") { if (LosePower > 0) LosePower--; else State[7] = p[0].GetString()!; }
+        else if (method.StartsWith("set_") && Lose > 0) Lose--;
+        else if (method == "set_power") State[7] = p[0].GetString()!;
+        else if (method == "set_bright" && State[7] == "on") State[8] = p[0].ToString();
+        else if (method == "set_ct_abx" && State[7] == "on") State[9] = p[0].ToString();
         else if (method == "bg_set_scene")
         {
             Gap = Math.Max(Gap, (int)(Environment.TickCount64 - _frame));
@@ -91,12 +94,17 @@ sealed class FakeLamp : IDisposable
         fake.Token = "забуто"; lamp.SetFront(true);
         Check("натискання під час втрати сесії не губиться", Until(7000, () => fake.State[7] == "on" && fake.Sessions == 2));
         Thread.Sleep(2500);
-        fake.LosePower = 1; lamp.SetFront(false);
+        fake.Lose = 1; lamp.SetFront(false);
         Check("загублена команда повторюється", Until(4000, () => fake.State[7] == "off") && !lamp.Front);
-        fake.State[7] = "on"; fake.Slow = 1200; fake.Gap = 0;
-        Check("переднє світло, ввімкнене пультом, видно у вікні, навіть коли лампа повільна", Until(8000, () => lamp.Front));
+        fake.State[7] = "on"; fake.State[8] = "70"; fake.State[9] = "5000"; fake.Slow = 1200; fake.Gap = 0;
+        Check("переднє світло, ввімкнене пультом, видно у вікні, навіть коли лампа повільна", Until(8000, () => lamp is { Front: true, FrontBright: 70, FrontKelvin: 5000 }));
         Check($"повільна відповідь не спиняє кольори (пауза {fake.Gap} мс)", fake.Gap is > 0 and < 800);
         fake.Slow = 0;
+        for (int i = 60; i >= 40; i--) { lamp.SetFrontBright(i); Thread.Sleep(10); }
+        lamp.SetFrontKelvin(2700);
+        Check("яскравість і температура переднього світла", Until(1000, () => fake.State[8] == "40" && fake.State[9] == "2700"));
+        fake.Lose = 1; lamp.SetFrontBright(25);
+        Check("загублена яскравість повторюється", Until(4000, () => fake.State[8] == "25") && fake.State[9] == "2700" && lamp.FrontBright == 25);
         cfg.LampBack = LampBack.Own; eng.Config = cfg.Snapshot();
         bool restored = Until(2000, () => Look("on 50 1 13395711"));
         lamp.SetFront(false);

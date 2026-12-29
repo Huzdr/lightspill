@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Zagrava</AssemblyName>
     <RootNamespace>Zagrava</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>Huzdr</Authors>
     <!-- WPF0001: Fluent-тема WPF; WFO0003: DPI задано в маніфесті, бо він потрібен і WPF -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>

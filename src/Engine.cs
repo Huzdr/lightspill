@@ -104,7 +104,8 @@ sealed class Engine(Config config)
                     if (frame != null && (fresh != null || changed || !bars.Settled))
                     {
                         bars.Update(frame, start / 1000);
-                        LastZones = target = Leds.Zones(frame, cells, bars.X, bars.Y);
+                        LastZones = Leds.Zones(frame, cells, bars.X, bars.Y);
+                        target = Leds.Lift(LastZones, cfg);
                     }
                 }
                 catch (Exception e) { Log.Write("Захват втрачено, відновлюю: " + e.Message); cap.Dispose(); cap = null; }

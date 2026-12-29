@@ -30,6 +30,7 @@ sealed class Config : INotifyPropertyChanged
     public string Color { get; set; } = "#FF8C28";
     public float Speed { get; set; } = 1;
     public float Brightness { get; set; } = 1;
+    public float Boost { get; set; } = 25; // у скільки разів яскравішають найтемніші кольори екрана; 1 — без змін
 
     public string Monitor { get; set; } = ""; // "" — основний
     public float Depth { get; set; } = 0.05f; // частка екрана, з якої береться колір
@@ -69,6 +70,7 @@ sealed class Config : INotifyPropertyChanged
         Fps = Math.Clamp(Fps, 5, 120);
         Speed = Math.Clamp(Speed, 0.1f, 10);
         Brightness = Math.Clamp(Brightness, 0, 1);
+        Boost = Math.Clamp(Boost, 1, 50);
         LampBrightness = Math.Clamp(LampBrightness, 0, 1);
         Depth = Math.Clamp(Depth, 0.01f, 0.5f);
         SmoothingMs = Math.Clamp(SmoothingMs, 0, 2000);

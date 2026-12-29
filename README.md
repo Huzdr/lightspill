@@ -29,6 +29,7 @@ You need:
 ## What it does
 
 - **Four modes:** screen, steady color, breathing and rainbow, with color, speed and brightness.
+- **Boost for dark scenes:** dim colors of the screen get brighter while black stays black. Set how much on the **Light** page.
 - **Any layout:** one to four sides, any starting corner, either direction, an offset for strips that start mid-side.
 - **Full screen capture** through DXGI Desktop Duplication. The graphics card shrinks the picture, so the processor does very little.
 - **Black bars** in films are detected and skipped.
@@ -45,7 +46,7 @@ Zagrava can drive a Yeelight Screen Light Bar Pro together with the strip.
 
 ![Yeelight settings](docs/yeelight.png)
 
-- **Front light** switches the white light on and off, here or in the tray menu. The lamp keeps the brightness and warmth set with its remote.
+- **Front light** switches the white light on and off, here or in the tray menu. While it is on, set its brightness and color temperature (2700–6500 K).
 - **Back light** follows the middle of the top side in every mode, shows its own color, or stays as you set it with the remote.
 
 When you turn the lamp off in Zagrava or exit, the back light returns to the color it had before. It goes dark when the PC sleeps or shuts down, unless you chose to leave it alone.
@@ -84,7 +85,7 @@ dotnet publish src -c Release -o app
 3. Увімкни **Перевірку стрічки**. Стрічка має збігтися з малюнком у вікні. Якщо ні, зміни початок, напрямок або порядок кольорів.
 4. На сторінці **Світло** вибери режим.
 
-**Лампа Yeelight Screen Light Bar Pro:** увімкни для неї **LAN Control** у застосунку Yeelight, а потім саму лампу на вкладці **Yeelight**. Переднє світло вмикається там само або в меню біля годинника. Задня підсвітка повторює середину верху стрічки, світить окремим кольором або лишається без змін. Після виходу Zagrava повертає їй попередній колір.
+**Лампа Yeelight Screen Light Bar Pro:** увімкни для неї **LAN Control** у застосунку Yeelight, а потім саму лампу на вкладці **Yeelight**. Переднє світло вмикається там само або в меню біля годинника, а поки воно горить, можна змінити його яскравість і температуру. Задня підсвітка повторює середину верху стрічки, світить окремим кольором або лишається без змін. Після виходу Zagrava повертає їй попередній колір.
 
 **Обмеження:** захищене відео (Netflix тощо) може захоплюватись чорним, повернуті монітори поки не підтримуються, HDR на справжньому HDR-екрані не перевірено.
 

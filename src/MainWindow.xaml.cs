@@ -114,6 +114,7 @@ sealed partial class MainWindow : Window
         var mode = _shell.Config.Mode;
         ColorRow.Visibility = mode is LightMode.Static or LightMode.Breathing ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = mode is LightMode.Breathing or LightMode.Rainbow ? Visibility.Visible : Visibility.Collapsed;
+        BoostRow.Visibility = mode == LightMode.Screen ? Visibility.Visible : Visibility.Collapsed;
         var back = _shell.Config.LampBack;
         BackPanel.Visibility = _shell.Config.Lamp ? Visibility.Visible : Visibility.Collapsed;
         LampColorRow.Visibility = back == LampBack.Color ? Visibility.Visible : Visibility.Collapsed;
@@ -142,11 +143,16 @@ sealed partial class MainWindow : Window
             State.Running => L.T($"{cfg.Port}, діодів: {cfg.Count}, {_shell.Engine.Fps} к/с", $"{cfg.Port}, {cfg.Count} LEDs, {_shell.Engine.Fps} fps"),
             _ => "",
         };
-        FrontRow.Visibility = _shell.Lamp.State == LampState.Running ? Visibility.Visible : Visibility.Collapsed;
+        var lamp = _shell.Lamp;
+        FrontRow.Visibility = FrontBrightRow.Visibility = FrontKelvinRow.Visibility = lamp.State == LampState.Running ? Visibility.Visible : Visibility.Collapsed;
+        FrontBrightRow.IsEnabled = FrontKelvinRow.IsEnabled = lamp.Front; // вимкнене світло лампа не налаштовує
+        FrontBrightRow.Opacity = FrontKelvinRow.Opacity = lamp.Front ? 1 : 0.4;
         _showing = true;
-        FrontBox.IsChecked = _shell.Lamp.Front;
+        FrontBox.IsChecked = lamp.Front;
+        FrontBrightS.Value = lamp.FrontBright;
+        FrontKelvinS.Value = lamp.FrontKelvin;
         _showing = false;
-        LampRow.Hint = _shell.Lamp.State switch
+        LampRow.Hint = lamp.State switch
         {
             LampState.Running => L.T("Підключено", "Connected"),
             LampState.Searching => L.T("Шукаю лампу в мережі…", "Looking for the lamp on your network…"),
@@ -179,10 +185,20 @@ sealed partial class MainWindow : Window
 
     void OnTest(object sender, RoutedEventArgs e) => _shell.Engine.Test = TestBox.IsChecked == true;
 
-    bool _showing; // вмикач лише показує стан лампи, його ніхто не натискав
+    bool _showing; // вікно лише показує стан лампи, ніхто нічого не натискав
     void OnFront(object sender, RoutedEventArgs e)
     {
         if (!_showing) _shell.Lamp.SetFront(FrontBox.IsChecked == true);
+    }
+
+    void OnFrontBright(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_showing && IsLoaded) _shell.Lamp.SetFrontBright((int)e.NewValue);
+    }
+
+    void OnFrontKelvin(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_showing && IsLoaded) _shell.Lamp.SetFrontKelvin((int)e.NewValue);
     }
 
     void OnAutostart(object sender, RoutedEventArgs e)
