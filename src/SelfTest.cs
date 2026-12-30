@@ -2,9 +2,9 @@ using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
 
-namespace Zagrava;
+namespace Lightspill;
 
-/// Zagrava.exe --selftest: розкладка, пакет, збереження і живий захват повноекранного вікна.
+/// Lightspill.exe --selftest: розкладка, пакет, збереження і живий захват повноекранного вікна.
 /// Результат у selftest.txt поруч з exe, код виходу 0 — усе добре. Порт і справжні налаштування не чіпає.
 static class SelfTest
 {
@@ -76,7 +76,7 @@ static class SelfTest
             Check(cmd.RootElement.GetProperty("params")[1].GetInt32() == 255 && cmd.RootElement.GetProperty("token").GetString() == "ab12", "команда лампі");
 
         string real = Config.FilePath;
-        Config.FilePath = Path.Combine(Path.GetTempPath(), $"zagrava-selftest-{Environment.ProcessId}.json");
+        Config.FilePath = Path.Combine(Path.GetTempPath(), $"lightspill-selftest-{Environment.ProcessId}.json");
         try
         {
             new Config { Mode = LightMode.Breathing, Color = "#123456", Speed = 0.25f, Boost = 40, Start = Corner.TopRight, Left = 7, Lamp = true, LampBack = LampBack.Color, LampColor = "#0000FF", LampBrightness = 0.4f }.Save();

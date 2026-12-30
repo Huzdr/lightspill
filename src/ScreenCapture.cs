@@ -3,7 +3,7 @@ using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 
-namespace Zagrava;
+namespace Lightspill;
 
 /// Захват одного екрана через DXGI Desktop Duplication, зменшення картинки робить відеокарта.
 sealed class ScreenCapture : IDisposable

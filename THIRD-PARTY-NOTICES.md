@@ -1,6 +1,6 @@
 # Third-party notices
 
-`Zagrava.exe` bundles these libraries. All of them use the MIT License, reproduced below.
+`Lightspill.exe` bundles these libraries. All of them use the MIT License, reproduced below.
 
 - Vortice.Windows (Direct3D11, DXGI, DirectX, Mathematics): Copyright (c) Amer Koleci and Contributors
 - SharpGenTools (SharpGen.Runtime): Copyright (c) 2010-2017 Alexandre Mutel, 2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Windows.Markup;
 
-namespace Zagrava;
+namespace Lightspill;
 
 /// Дві мови інтерфейсу: L.T("укр", "eng") у коді, {l:T 'укр', 'eng'} у XAML.
 static class L

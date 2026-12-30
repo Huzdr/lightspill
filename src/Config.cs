@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
-namespace Zagrava;
+namespace Lightspill;
 
 enum LightMode { Screen, Static, Breathing, Rainbow }
 enum LampBack { Strip, Color, Own } // задня підсвітка лампи: як стрічка, окремий колір, не чіпати

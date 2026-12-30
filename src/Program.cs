@@ -3,7 +3,7 @@ using System.Windows;
 using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
-namespace Zagrava;
+namespace Lightspill;
 
 static class Program
 {
@@ -14,7 +14,7 @@ static class Program
         if (args.Contains("--selftest")) return SelfTest.Run();
 
         // другий запуск лише показує вікно першого
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Zagrava-show", out bool first);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Lightspill-show", out bool first);
         if (!first) { show.Set(); return 0; }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, ThemeMode = ThemeMode.Dark };
@@ -22,10 +22,11 @@ static class Program
         try { cfg = Config.Load(); }
         catch (Exception e)
         {
-            MessageBox.Show(L.T("Не вдалося прочитати налаштування: ", "Could not read the settings: ") + Config.FilePath + "\n\n" + e.Message, "Zagrava");
+            MessageBox.Show(L.T("Не вдалося прочитати налаштування: ", "Could not read the settings: ") + Config.FilePath + "\n\n" + e.Message, "Lightspill");
             return 1;
         }
         L.Set(cfg.Language);
+        Autostart.Adopt();
 
         using var shell = new Shell(app, cfg);
         ThreadPool.RegisterWaitForSingleObject(show, (_, _) => app.Dispatcher.BeginInvoke(shell.ShowWindow), null, -1, false);
@@ -60,7 +61,7 @@ sealed class Shell : IDisposable
         _tray = new Forms.NotifyIcon
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
-            Text = "Zagrava",
+            Text = "Lightspill",
             ContextMenuStrip = BuildMenu(),
             Visible = true,
         };
@@ -115,8 +116,8 @@ sealed class Shell : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Write("Налаштування не збережено: " + e.Message);
-            MessageBox.Show(L.T("Не вдалося зберегти налаштування. Перенеси Zagrava.exe у теку, куди можна писати, наприклад у Документи.",
-                                "Could not save the settings. Move Zagrava.exe to a folder you can write to, such as Documents.") + "\n\n" + e.Message, "Zagrava");
+            MessageBox.Show(L.T("Не вдалося зберегти налаштування. Перенеси Lightspill.exe у теку, куди можна писати, наприклад у Документи.",
+                                "Could not save the settings. Move Lightspill.exe to a folder you can write to, such as Documents.") + "\n\n" + e.Message, "Lightspill");
         }
     }
 
@@ -138,10 +139,8 @@ sealed class Shell : IDisposable
         var old = _tray.ContextMenuStrip;
         _tray.ContextMenuStrip = BuildMenu();
         old?.Dispose();
-        int page = _window?.Page ?? 0;
         _window?.Close();
         ShowWindow();
-        _window!.Page = page;
     }
 
     public void Dispose()
@@ -175,13 +174,22 @@ static class Autostart
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static string Command => $"\"{Environment.ProcessPath}\" --tray";
 
+    /// До версії 2.0 програма звалась Zagrava: її запис запускав би стару копію, і вона забирала б порт.
+    public static void Adopt()
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key);
+        if (k.GetValue("Zagrava") == null) return;
+        Enabled = true;
+        k.DeleteValue("Zagrava", false);
+    }
+
     public static bool Enabled
     {
-        get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue("Zagrava") as string == Command; }
+        get { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key); return k?.GetValue("Lightspill") as string == Command; }
         set
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(Key);
-            if (value) k.SetValue("Zagrava", Command); else k.DeleteValue("Zagrava", false);
+            if (value) k.SetValue("Lightspill", Command); else k.DeleteValue("Lightspill", false);
         }
     }
 }

@@ -4,7 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
-namespace Zagrava;
+namespace Lightspill;
 
 /// Несправжня лампа на 127.0.0.1: приймає ті самі команди, що й Screen Light Bar Pro, а збої робить на вимогу.
 sealed class FakeLamp : IDisposable

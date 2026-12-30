@@ -3,27 +3,57 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace Zagrava;
+namespace Lightspill;
 
-/// Рядок налаштування: назва з поясненням ліворуч, елемент керування праворуч.
-sealed class Row : ContentControl
+/// Повзунок на весь рядок: назва, значок і значення всередині, тягнути можна з будь-якого місця.
+sealed class Bar : Slider
 {
-    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(Row));
-    public static readonly DependencyProperty HintProperty = DependencyProperty.Register(nameof(Hint), typeof(string), typeof(Row));
+    public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(Bar));
+    public static readonly DependencyProperty IconProperty = DependencyProperty.Register(nameof(Icon), typeof(string), typeof(Bar));
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
-    public string Hint { get => (string)GetValue(HintProperty); set => SetValue(HintProperty, value); }
+    public string Icon { get => (string)GetValue(IconProperty); set => SetValue(IconProperty, value); }
+    public string Format { get; set; } = "{0}";
 
-    public Row() => Focusable = false;
+    FrameworkElement? _box, _fill;
+    TextBlock? _value;
 
     protected override void OnInitialized(EventArgs e)
     {
         base.OnInitialized(e);
-        // щоб екранний диктор називав повзунок чи перемикач назвою рядка
-        var target = Content is Panel p ? p.Children.OfType<Control>().FirstOrDefault() : Content as DependencyObject;
-        if (target != null && AutomationProperties.GetName(target) == "") AutomationProperties.SetName(target, Title ?? "");
+        if (AutomationProperties.GetName(this) == "") AutomationProperties.SetName(this, Title ?? "");
+        (SmallChange, LargeChange) = (TickFrequency, TickFrequency * 5); // стрілки та PageUp/PageDown
+    }
+
+    public override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        _box = (FrameworkElement)GetTemplateChild("PART_Box");
+        _fill = (FrameworkElement)GetTemplateChild("PART_Fill");
+        _value = (TextBlock)GetTemplateChild("PART_Value");
+        _box.SizeChanged += (_, e) => { _box.Clip = new RectangleGeometry(new Rect(e.NewSize), 14, 14); Show(); };
+        Show();
+    }
+
+    protected override void OnValueChanged(double oldValue, double newValue) { base.OnValueChanged(oldValue, newValue); Show(); }
+
+    void Show()
+    {
+        if (_box == null) return;
+        _fill!.Width = _box.ActualWidth * (Value - Minimum) / (Maximum - Minimum);
+        _value!.Text = string.Format(System.Globalization.CultureInfo.CurrentCulture, Format, Value);
+    }
+
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e) { Focus(); CaptureMouse(); Pull(e); e.Handled = true; }
+    protected override void OnMouseMove(MouseEventArgs e) { if (IsMouseCaptured) Pull(e); }
+    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();
+
+    void Pull(MouseEventArgs e)
+    {
+        double v = Minimum + Math.Clamp(e.GetPosition(this).X / ActualWidth, 0, 1) * (Maximum - Minimum);
+        SetCurrentValue(ValueProperty, Math.Clamp(Minimum + Math.Round((v - Minimum) / TickFrequency) * TickFrequency, Minimum, Maximum));
     }
 }
 
@@ -50,8 +80,8 @@ sealed class ColorField : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         var r = new Rect(RenderSize);
-        dc.DrawRoundedRectangle(Hues, null, r, 6, 6);
-        dc.DrawRoundedRectangle(White, null, r, 6, 6);
+        dc.DrawRoundedRectangle(Hues, null, r, 14, 14);
+        dc.DrawRoundedRectangle(White, null, r, 14, 14);
         Color c;
         try { c = (Color)ColorConverter.ConvertFromString(Hex); } catch (FormatException) { return; }
         var hsb = System.Drawing.Color.FromArgb(c.R, c.G, c.B);
@@ -74,41 +104,34 @@ sealed class ColorField : FrameworkElement
     }
 }
 
-/// Живий вигляд: екран, ділянки захвату і діоди навколо з тим кольором, що зараз на стрічці.
-sealed class Preview : Grid
+/// Тло вікна: монітор із живою картинкою, діоди навколо і світло, яке вони зараз кидають на стіну.
+sealed class Preview : FrameworkElement
 {
-    sealed class Layer(Action<DrawingContext> draw) : FrameworkElement
-    {
-        protected override void OnRender(DrawingContext dc) => draw(dc);
-    }
+    const int W = 120, H = 80;      // світло розмите, тому рахуємо його дрібно й розтягуємо
+    const double Reach = 95;        // як далеко від стрічки розходиться світло
+    static readonly Rect Monitor = new(0, 150, 340, 191);
 
-    readonly Layer _glow, _sharp;
     readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
-    static readonly Brush ScreenBrush = Frozen(Color.FromRgb(0x0B, 0x0B, 0x0D));
-    static readonly Pen ScreenPen = new(Frozen(Color.FromRgb(0x3A, 0x3A, 0x40)), 1);
-    static readonly Brush Unlit = Frozen(Color.FromRgb(0x2C, 0x2C, 0x31));
+    readonly WriteableBitmap _wall = new(W, H, 96, 96, PixelFormats.Bgr32, null);
+    readonly float[] _light = new float[W * H * 3];
+    WriteableBitmap? _picture;
+    static readonly Brush Bezel = Frozen(Color.FromRgb(0x08, 0x08, 0x0C)), Dark = Frozen(Color.FromRgb(0x12, 0x11, 0x18));
+    static readonly Brush Unlit = Frozen(Color.FromRgb(0x33, 0x31, 0x3B));
 
     public Engine? Engine { get; set; }
+    public bool ShowZones { get; set; } // ділянки, з яких діоди беруть колір
+    public bool ShowFirst { get; set; } // де перший діод
 
     public Preview()
     {
-        ClipToBounds = true;
         IsHitTestVisible = false;
-        Children.Add(_glow = new Layer(DrawGlow) { Effect = new BlurEffect { Radius = 60, RenderingBias = RenderingBias.Performance } });
-        Children.Add(_sharp = new Layer(DrawSharp));
-        _timer.Tick += (_, _) => { _glow.InvalidateVisual(); _sharp.InvalidateVisual(); };
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
+        _timer.Tick += (_, _) => { if (Window.GetWindow(this)?.WindowState != WindowState.Minimized) InvalidateVisual(); }; // згорнуте вікно не малюємо
         IsVisibleChanged += (_, _) => _timer.IsEnabled = IsVisible;
         Unloaded += (_, _) => _timer.Stop();
     }
 
     static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
-
-    Rect ScreenRect()
-    {
-        const double pad = 46;
-        double h = Math.Max(10, ActualHeight - 2 * pad), w = Math.Min(h * 16 / 9, Math.Max(10, ActualWidth - 2 * pad));
-        return new Rect((ActualWidth - w) / 2, pad, w, h);
-    }
 
     static Point Led(Cell c, Rect s, double gap) => c.Side switch
     {
@@ -118,41 +141,86 @@ sealed class Preview : Grid
         _ => new(s.Left + (c.X0 + c.X1) / 2 * s.Width, s.Bottom + gap),
     };
 
-    static Color At(float[] v, int i, double alpha = 1) =>
-        Color.FromArgb((byte)(255 * alpha), (byte)(255 * v[i * 3]), (byte)(255 * v[i * 3 + 1]), (byte)(255 * v[i * 3 + 2]));
-
-    static float Peak(float[] v, int i) => Math.Max(v[i * 3], Math.Max(v[i * 3 + 1], v[i * 3 + 2]));
-
-    void DrawGlow(DrawingContext dc)
+    static Color At(float[] v, int i, float white = 0)
     {
-        if (Engine?.View is not { } v) return;
-        var s = ScreenRect();
-        for (int i = 0; i < v.Cells.Length; i++)
-            if (Peak(v.Colors, i) > 0.02f)
-                dc.DrawEllipse(Frozen(At(v.Colors, i, Math.Min(1, Peak(v.Colors, i) * 1.5) * (0.35 + 0.65 * v.Config.Brightness))), null, Led(v.Cells[i], s, 6), 20, 20);
+        byte C(int c) => (byte)(255 * (v[i * 3 + c] + (1 - v[i * 3 + c]) * white));
+        return Color.FromRgb(C(0), C(1), C(2));
     }
 
-    void DrawSharp(DrawingContext dc)
+    protected override void OnRender(DrawingContext dc)
     {
-        var s = ScreenRect();
-        dc.DrawRoundedRectangle(ScreenBrush, ScreenPen, s, 4, 4);
-        if (Engine?.View is not { } v) return;
+        var s = Monitor;
+        s.X = (ActualWidth - s.Width) / 2;
+        var v = Engine?.View;
+        if (v != null) { Shine(v, s); dc.DrawImage(_wall, new Rect(RenderSize)); }
+
+        var outer = s;
+        outer.Inflate(5, 5);
+        dc.DrawRoundedRectangle(Bezel, null, outer, 12, 12);
+        if (Engine?.Picture is { } p) { Copy(p); dc.PushClip(new RectangleGeometry(s, 8, 8)); dc.DrawImage(_picture, s); dc.Pop(); }
+        else dc.DrawRoundedRectangle(Dark, null, s, 8, 8);
+        if (v == null) return;
+
         for (int i = 0; i < v.Cells.Length; i++)
         {
             var c = v.Cells[i];
-            bool lit = Peak(v.Colors, i) > 0.02f;
-            // ділянка, з якої діод бере колір
-            if (v.Config.Mode == LightMode.Screen && lit)
-                dc.DrawRectangle(Frozen(At(v.Colors, i, 0.45)), null, new Rect(s.Left + c.X0 * s.Width, s.Top + c.Y0 * s.Height, (c.X1 - c.X0) * s.Width, (c.Y1 - c.Y0) * s.Height));
-            var p = Led(c, s, 9);
-            dc.DrawRoundedRectangle(lit ? Frozen(At(v.Colors, i)) : Unlit, null, new Rect(p.X - 2.5, p.Y - 2.5, 5, 5), 1.5, 1.5);
+            bool lit = Math.Max(v.Colors[i * 3], Math.Max(v.Colors[i * 3 + 1], v.Colors[i * 3 + 2])) > 0.02f;
+            if (ShowZones) dc.DrawRectangle(Frozen(At(v.Colors, i)), new Pen(Bezel, 1), new Rect(s.Left + c.X0 * s.Width, s.Top + c.Y0 * s.Height, (c.X1 - c.X0) * s.Width, (c.Y1 - c.Y0) * s.Height));
+            var at = Led(c, s, 11);
+            dc.DrawRoundedRectangle(lit ? Frozen(At(v.Colors, i, 0.4f)) : Unlit, null, new Rect(at.X - 2.5, at.Y - 2.5, 5, 5), 1.5, 1.5);
         }
-        if (v.Cells.Length > 0)
+        if (ShowFirst && v.Cells.Length > 0)
         {
             var one = new FormattedText("1", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI Semibold"), 13, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            var p = Led(v.Cells[0], s, 24);
-            dc.DrawText(one, new Point(p.X - one.Width / 2, p.Y - one.Height / 2));
+                new Typeface("Segoe UI Semibold"), 14, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            var at = Led(v.Cells[0], s, 28);
+            dc.DrawText(one, new Point(at.X - one.Width / 2, at.Y - one.Height / 2));
         }
+    }
+
+    static float Bell(double d) => (float)Math.Exp(-d * d / (2 * Reach * Reach));
+
+    /// Кожна сторона стрічки — пряма, тому її світло рахуємо окремо вздовж і впоперек, а не для кожної пари піксель-діод.
+    void Shine(Engine.Snapshot v, Rect s)
+    {
+        Array.Clear(_light);
+        double sx = ActualWidth / W, sy = ActualHeight / H;
+        foreach (var side in v.Cells.Select((c, i) => (Cell: c, Index: i)).GroupBy(x => x.Cell.Side))
+        {
+            bool vertical = side.Key is Side.Left or Side.Right;
+            int n = vertical ? H : W;
+            double step = vertical ? sy : sx, share = (vertical ? s.Height : s.Width) / side.Count() / (Reach * Math.Sqrt(2 * Math.PI));
+            var along = new float[n * 3];
+            foreach (var (cell, i) in side)
+            {
+                var p = Led(cell, s, 0);
+                for (int k = 0; k < n; k++)
+                {
+                    float w = Bell((k + 0.5) * step - (vertical ? p.Y : p.X)) * (float)share;
+                    for (int c = 0; c < 3; c++) along[k * 3 + c] += w * v.Colors[i * 3 + c];
+                }
+            }
+            var line = Led(side.First().Cell, s, 0);
+            var across = Enumerable.Range(0, vertical ? W : H).Select(k => Bell((k + 0.5) * (vertical ? sx : sy) - (vertical ? line.X : line.Y))).ToArray();
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    for (int c = 0; c < 3; c++)
+                        _light[(y * W + x) * 3 + c] += vertical ? across[x] * along[y * 3 + c] : across[y] * along[x * 3 + c];
+        }
+        float power = 0.35f + 0.55f * v.Config.Brightness;
+        var px = new int[W * H];
+        for (int i = 0; i < px.Length; i++)
+            px[i] = Pack(0.051f + power * _light[i * 3], 0.051f + power * _light[i * 3 + 1], 0.075f + power * _light[i * 3 + 2]);
+        _wall.WritePixels(new Int32Rect(0, 0, W, H), px, W * 4, 0);
+    }
+
+    static int Pack(float r, float g, float b) => (int)(255 * Math.Min(r, 1)) << 16 | (int)(255 * Math.Min(g, 1)) << 8 | (int)(255 * Math.Min(b, 1));
+
+    void Copy(Frame p)
+    {
+        if (_picture == null || _picture.PixelWidth != p.Width || _picture.PixelHeight != p.Height) _picture = new(p.Width, p.Height, 96, 96, PixelFormats.Bgr32, null);
+        var px = new int[p.Width * p.Height];
+        for (int i = 0; i < px.Length; i++) px[i] = Pack(p.Rgb[i * 3], p.Rgb[i * 3 + 1], p.Rgb[i * 3 + 2]);
+        _picture.WritePixels(new Int32Rect(0, 0, p.Width, p.Height), px, p.Width * 4, 0);
     }
 }

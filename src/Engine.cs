@@ -3,7 +3,7 @@ using System.IO;
 using System.IO.Ports;
 using System.Runtime.InteropServices;
 
-namespace Zagrava;
+namespace Lightspill;
 
 enum State { Connecting, NoPort, PortMissing, PortBusy, ScreenError, NoLeds, Off, Running }
 
@@ -17,6 +17,7 @@ sealed class Engine(Config config)
     public volatile bool Test;
     public volatile State State = State.Connecting;
     public volatile Snapshot? View;
+    public volatile Frame? Picture; // зменшена картинка екрана, поки режим її бере
     public volatile int Fps;
 
     // лише для самоперевірки
@@ -110,6 +111,8 @@ sealed class Engine(Config config)
                 }
                 catch (Exception e) { Log.Write("Захват втрачено, відновлюю: " + e.Message); cap.Dispose(); cap = null; }
 
+            Picture = useScreen && cap != null ? frame : null;
+
             float k = cfg.SmoothingMs <= 0 ? 1 : 1 - MathF.Exp(-(float)(start - last) / cfg.SmoothingMs);
             phase += (start - last) / 1000 * cfg.Speed; // накопичуємо, щоб зміна швидкості не давала стрибка
             last = start;
@@ -176,7 +179,7 @@ sealed class PreciseTimer : IDisposable
 
 static class Log
 {
-    static readonly string FilePath = Path.Combine(AppContext.BaseDirectory, "zagrava.log");
+    static readonly string FilePath = Path.Combine(AppContext.BaseDirectory, "lightspill.log");
 
     public static void Write(string s)
     {

@@ -1,4 +1,4 @@
-namespace Zagrava;
+namespace Lightspill;
 
 /// Шукає чорні смуги фільму, щоб зони брали колір з картинки, а не зі смуг.
 sealed class BlackBars

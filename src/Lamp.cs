@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Zagrava;
+namespace Lightspill;
 
 enum LampState { Off, Searching, NotFound, Running }
 

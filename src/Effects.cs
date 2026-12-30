@@ -1,4 +1,4 @@
-namespace Zagrava;
+namespace Lightspill;
 
 static class Effects
 {

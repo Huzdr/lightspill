@@ -7,43 +7,56 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace Zagrava;
+namespace Lightspill;
 
 sealed partial class MainWindow : Window
 {
-    const string Repo = "https://github.com/Huzdr/zagrava";
+    const string Repo = "https://github.com/Huzdr/lightspill";
     sealed record Item(object Value, string Name) { public override string ToString() => Name; }
 
     sealed record BackItem(LampBack Mode, string Name, string Hint) { public override string ToString() => Name; }
 
+    sealed record ModeTile(LightMode Mode, string Name, string Hint, Brush Glow) { public override string ToString() => Name; }
+
+    static readonly Brush ScreenGlow = Across("#3F6BFF", "#A63FD0", "#FF7A4C"), RainbowGlow = Across("#FF4D4D", "#FFC83D", "#46D765", "#3FA2FF", "#B45CFF");
+    readonly SolidColorBrush _own = new(), _ownDim = new() { Opacity = 0.55 }; // вибраний колір на плитках «Колір» і «Дихання»
+
     readonly Shell _shell;
     readonly ObservableCollection<string> _ports = [];
     readonly DispatcherTimer _status = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    static readonly Brush Shade = new SolidColorBrush(Color.FromArgb(0xD0, 0x12, 0x11, 0x18));
+
+    static LinearGradientBrush Across(params string[] colors) => new(new GradientStopCollection(
+        colors.Select((c, i) => new GradientStop((Color)ColorConverter.ConvertFromString(c), i / (colors.Length - 1.0)))), 0);
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        int color = 0x161414; // 35 = DWMWA_CAPTION_COLOR, BGR; на Windows 10 просто не спрацює
-        _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 35, ref color, 4);
+        int round = 2; // 33 = DWMWA_WINDOW_CORNER_PREFERENCE; на Windows 10 просто не спрацює
+        _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 33, ref round, 4);
     }
-
-    public int Page { get => Nav.SelectedIndex; set => Nav.SelectedIndex = value; }
 
     public MainWindow(Shell shell)
     {
         _shell = shell;
         InitializeComponent();
+        (Width, Height) = (Math.Min(Width, SystemParameters.WorkArea.Width), Math.Min(Height, SystemParameters.WorkArea.Height));
         var cfg = shell.Config;
 
-        Modes.ItemsSource = ModeItem.All();
+        Modes.ItemsSource = ModeItem.All().Select(m => new ModeTile(m.Mode, m.Name, m.Hint, m.Mode switch
+        {
+            LightMode.Screen => ScreenGlow, LightMode.Static => _own, LightMode.Breathing => _ownDim, _ => RainbowGlow,
+        })).ToArray();
         Backs.ItemsSource = new BackItem[]
         {
-            new(LampBack.Strip, L.T("Як стрічка", "Like the strip"), L.T("Повторює середину верху в усіх режимах", "Follows the middle of the top side in every mode")),
-            new(LampBack.Color, L.T("Окремий колір", "Its own color"), L.T("Рівне світло, яке не залежить від стрічки", "Steady light that ignores the strip")),
+            new(LampBack.Strip, L.T("Як стрічка", "Like strip"), L.T("Повторює середину верху в усіх режимах", "Follows the middle of the top side in every mode")),
+            new(LampBack.Color, L.T("Свій колір", "Own color"), L.T("Рівне світло, яке не залежить від стрічки", "Steady light that ignores the strip")),
             new(LampBack.Own, L.T("Без змін", "Leave it"), L.T("Світить так, як налаштовано пультом", "Stays as set with the remote")),
         };
         Ports.ItemsSource = _ports;
@@ -63,16 +76,15 @@ sealed partial class MainWindow : Window
             new Item(s.DeviceName, $"{i + 1}: {s.Bounds.Width}×{s.Bounds.Height}" + (s.Primary ? L.T(" (основний)", " (primary)") : "")));
         Monitors.ItemsSource = screens.Prepend(new Item("", L.T("Основний екран", "Primary display"))).ToArray();
         Languages.ItemsSource = new Item[] { new("", L.T("Як у Windows", "Same as Windows")), new("uk", "Українська"), new("en", "English") };
-        About.Hint = L.T("Версія ", "Version ") + typeof(Program).Assembly.GetName().Version!.ToString(3);
+        About.Text = typeof(Program).Assembly.GetName().Version!.ToString(3);
         AutoBox.IsChecked = Autostart.Enabled;
 
         DataContext = cfg;
         View.Engine = shell.Engine;
-        Page = cfg.Port == "" ? 1 : 0; // новачкові спершу треба вибрати порт
 
         // будь-яка зміна в полях одразу йде на стрічку
         AddHandler(RangeBase.ValueChangedEvent, new RoutedPropertyChangedEventHandler<double>((_, _) => Changed()));
-        AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, e) => { if (e.OriginalSource != Nav) Changed(); }));
+        AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler((_, _) => Changed()));
         AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => Changed()));
         AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => Changed()));
         AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, e) => { if (e.OriginalSource != HexBox && e.OriginalSource != LampHexBox) Changed(); }));
@@ -114,9 +126,11 @@ sealed partial class MainWindow : Window
         var mode = _shell.Config.Mode;
         ColorRow.Visibility = mode is LightMode.Static or LightMode.Breathing ? Visibility.Visible : Visibility.Collapsed;
         SpeedRow.Visibility = mode is LightMode.Breathing or LightMode.Rainbow ? Visibility.Visible : Visibility.Collapsed;
-        BoostRow.Visibility = mode == LightMode.Screen ? Visibility.Visible : Visibility.Collapsed;
+        BoostRow.Visibility = DepthRow.Visibility = mode == LightMode.Screen ? Visibility.Visible : Visibility.Collapsed;
+        Monitors.Visibility = mode == LightMode.Screen && (Monitors.Items.Count > 2 || _shell.Config.Monitor != "") ? Visibility.Visible : Visibility.Collapsed;
+        try { _own.Color = _ownDim.Color = (Color)ColorConverter.ConvertFromString(_shell.Config.Color); } catch (FormatException) { } // код ще дописують
         var back = _shell.Config.LampBack;
-        BackPanel.Visibility = _shell.Config.Lamp ? Visibility.Visible : Visibility.Collapsed;
+        FrontPanel.Visibility = BackPanel.Visibility = _shell.Config.Lamp ? Visibility.Visible : Visibility.Collapsed;
         LampColorRow.Visibility = back == LampBack.Color ? Visibility.Visible : Visibility.Collapsed;
         LampBrightRow.Visibility = back != LampBack.Own ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -124,48 +138,37 @@ sealed partial class MainWindow : Window
     void ShowStatus()
     {
         var cfg = _shell.Engine.Config;
-        StatusText.Text = _shell.Engine.State switch
+        (StatusText.Text, StatusInfo.Text) = _shell.Engine.State switch
         {
-            State.Running => _shell.Engine.Test ? L.T("Перевірка стрічки", "Strip test") : L.T("Працює", "Running"),
-            State.Off => L.T("Вимкнено", "Off"),
-            State.NoPort => L.T("Вибери порт контролера", "Choose the controller port"),
-            State.PortMissing => L.T($"{cfg.Port} не знайдено", $"{cfg.Port} not found"),
-            State.PortBusy => L.T($"{cfg.Port} зайнятий іншою програмою", $"{cfg.Port} is used by another app"),
-            State.ScreenError => L.T("Екран недоступний", "Screen unavailable"),
-            State.NoLeds => L.T("Вкажи кількість діодів", "Set the LED count"),
-            _ => L.T("Підключення…", "Connecting…"),
+            State.NoPort => (L.T("Вибери порт контролера", "Choose the controller port"), ""),
+            State.PortMissing => (L.T($"{cfg.Port} не знайдено", $"{cfg.Port} not found"), L.T("Перевір кабель", "Check the cable")),
+            State.PortBusy => (L.T($"{cfg.Port} зайнятий іншою програмою", $"{cfg.Port} is used by another app"), L.T("Закрий її, і підсвітка підключиться сама", "Close it and the lights will reconnect")),
+            State.ScreenError => (L.T("Екран недоступний", "Screen unavailable"), ""),
+            State.NoLeds => (L.T("Вкажи кількість діодів", "Set the LED count"), ""),
+            State.Connecting => (L.T("Підключення…", "Connecting…"), ""),
+            _ => ("", ""),
         };
-        StatusInfo.Text = _shell.Engine.State switch
-        {
-            State.PortMissing => L.T("Перевір кабель", "Check the cable"),
-            State.PortBusy => L.T("Закрий її, і підсвітка підключиться сама", "Close it and the lights will reconnect"),
-            State.NoPort or State.NoLeds => L.T("На сторінці «Стрічка»", "On the Strip page"),
-            State.Running => L.T($"{cfg.Port}, діодів: {cfg.Count}, {_shell.Engine.Fps} к/с", $"{cfg.Port}, {cfg.Count} LEDs, {_shell.Engine.Fps} fps"),
-            _ => "",
-        };
+        Screen.Background = StatusText.Text == "" ? Brushes.Transparent : Shade; // щоб текст читався поверх картинки екрана
+        Screen.ToolTip = _shell.Engine.State == State.Running
+            ? L.T($"{cfg.Port}, діодів: {cfg.Count}, {_shell.Engine.Fps} к/с", $"{cfg.Port}, {cfg.Count} LEDs, {_shell.Engine.Fps} fps") : null;
+        View.ShowZones = DepthRow.IsMouseOver || DepthRow.IsKeyboardFocused;
+        View.ShowFirst = StripPanel.IsMouseOver || StripPanel.IsKeyboardFocusWithin || _shell.Engine.Test;
         var lamp = _shell.Lamp;
-        FrontRow.Visibility = FrontBrightRow.Visibility = FrontKelvinRow.Visibility = lamp.State == LampState.Running ? Visibility.Visible : Visibility.Collapsed;
-        FrontBrightRow.IsEnabled = FrontKelvinRow.IsEnabled = lamp.Front; // вимкнене світло лампа не налаштовує
-        FrontBrightRow.Opacity = FrontKelvinRow.Opacity = lamp.Front ? 1 : 0.4;
+        FrontPanel.IsEnabled = lamp.State == LampState.Running;
+        FrontBrightS.IsEnabled = FrontKelvinS.IsEnabled = lamp.Front; // вимкнене світло лампа не налаштовує
         _showing = true;
         FrontBox.IsChecked = lamp.Front;
         FrontBrightS.Value = lamp.FrontBright;
         FrontKelvinS.Value = lamp.FrontKelvin;
         _showing = false;
-        LampRow.Hint = lamp.State switch
+        LampInfo.Text = lamp.State switch
         {
-            LampState.Running => L.T("Підключено", "Connected"),
             LampState.Searching => L.T("Шукаю лампу в мережі…", "Looking for the lamp on your network…"),
             LampState.NotFound => L.T("Не знайдено. Увімкни для лампи LAN Control у застосунку Yeelight і перевір, що вона в одній мережі з ПК.",
                                       "Not found. Turn on LAN Control for the lamp in the Yeelight app and check that it is on the same network as this PC."),
-            _ => L.T("Керувати переднім світлом і задньою підсвіткою лампи", "Control the front and back light of the lamp"),
+            _ => "",
         };
-    }
-
-    void OnNav(object sender, SelectionChangedEventArgs e)
-    {
-        for (int i = 0; i < Pages.Children.Count; i++)
-            Pages.Children[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        LampInfo.Visibility = LampInfo.Text == "" ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void OnPorts(object? sender, EventArgs e)
@@ -206,6 +209,8 @@ sealed partial class MainWindow : Window
         if (Autostart.Enabled != AutoBox.IsChecked) Autostart.Enabled = AutoBox.IsChecked == true;
     }
 
+    void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    void OnClose(object sender, RoutedEventArgs e) => Close();
     void OnFolder(object sender, RoutedEventArgs e) => Process.Start("explorer.exe", $"\"{AppContext.BaseDirectory.TrimEnd('\\')}\"");
     void OnGitHub(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo(Repo) { UseShellExecute = true });
 }

@@ -1,4 +1,4 @@
-namespace Zagrava;
+namespace Lightspill;
 
 sealed record Frame(int Width, int Height, float[] Rgb);
 
